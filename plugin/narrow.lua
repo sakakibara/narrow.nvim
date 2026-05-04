@@ -57,11 +57,17 @@ end
 -- Try to parse "5", "5 42", or "5,42" out of the args string.
 -- Returns lo, hi (numbers) or nil if no match.
 local function parse_range_args(s)
-  if not s or s == "" then return nil end
+  if not s or s == "" then
+    return nil
+  end
   local lo, hi = s:match("^%s*(%d+)%s*[,%s]+%s*(%d+)%s*$")
-  if lo and hi then return tonumber(lo), tonumber(hi) end
+  if lo and hi then
+    return tonumber(lo), tonumber(hi)
+  end
   local single = s:match("^%s*(%d+)%s*$")
-  if single then return tonumber(single), tonumber(single) end
+  if single then
+    return tonumber(single), tonumber(single)
+  end
   return nil
 end
 
@@ -81,18 +87,21 @@ vim.api.nvim_create_user_command("Narrow", function(opts)
   if arg ~= "" then
     local handled, err = dispatch_subcommand(arg, call_opts)
     if handled then
-      if err then notify(err) end
+      if err then
+        notify(err)
+      end
       return
     end
     -- Numeric line range as positional args.
     local lo, hi = parse_range_args(arg)
     if lo and hi then
       local err2 = narrow().to_range(0, lo, hi, call_opts)
-      if err2 then notify(err2) end
+      if err2 then
+        notify(err2)
+      end
       return
     end
-    notify("unknown argument: " .. arg
-      .. " (try `:Narrow last|fold|window|ts` or `:5,42 Narrow`)")
+    notify("unknown argument: " .. arg .. " (try `:Narrow last|fold|window|ts` or `:5,42 Narrow`)")
     return
   end
 
@@ -101,29 +110,36 @@ vim.api.nvim_create_user_command("Narrow", function(opts)
   if opts.range == 2 then
     if vim.fn.visualmode() ~= "" then
       local err = narrow().to_visual(0, call_opts)
-      if err then notify(err) end
+      if err then
+        notify(err)
+      end
       return
     end
     local err = narrow().to_range(0, opts.line1, opts.line2, call_opts)
-    if err then notify(err) end
+    if err then
+      notify(err)
+    end
     return
   end
-  notify("provide a [range] (`:5,42 Narrow`), visual selection, "
-       .. "or subcommand (`last|fold|window|ts`)")
+  notify(
+    "provide a [range] (`:5,42 Narrow`), visual selection, "
+      .. "or subcommand (`last|fold|window|ts`)"
+  )
 end, {
-  bang  = true,
+  bang = true,
   range = true,
   nargs = "?",
   complete = function(arglead)
     local choices = { "last", "fold", "window", "ts" }
     local out = {}
     for _, c in ipairs(choices) do
-      if c:sub(1, #arglead) == arglead then out[#out + 1] = c end
+      if c:sub(1, #arglead) == arglead then
+        out[#out + 1] = c
+      end
     end
     return out
   end,
-  desc = "Narrow buffer to a range / selection / subcommand. "
-      .. "Use `:Widen` to restore.",
+  desc = "Narrow buffer to a range / selection / subcommand. " .. "Use `:Widen` to restore.",
 })
 
 vim.api.nvim_create_user_command("Widen", function()
