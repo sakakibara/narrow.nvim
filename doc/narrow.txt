@@ -1,0 +1,380 @@
+*narrow.txt*  Emacs-style buffer narrowing for Neovim
+
+==============================================================================
+CONTENTS                                                     *narrow-contents*
+
+   1. Introduction ............................... |narrow-introduction|
+   2. Modes ...................................... |narrow-modes|
+   3. Commands ................................... |narrow-commands|
+   4. Lua API .................................... |narrow-api|
+       4.1 Core ................................. |narrow-api-core|
+       4.2 Helpers .............................. |narrow-api-helpers|
+       4.3 Sync controls (scratch mode) ......... |narrow-api-sync|
+       4.4 Mode switching ....................... |narrow-api-mode|
+       4.5 Introspection ........................ |narrow-api-introspection|
+   5. Configuration .............................. |narrow-configuration|
+   6. Per-call options ........................... |narrow-opts|
+   7. Confinement model .......................... |narrow-confinement|
+   8. Multi-instance ............................. |narrow-multi-instance|
+   9. Integrating from another plugin ............ |narrow-integration|
+  10. Collision safety ........................... |narrow-collision-safety|
+
+==============================================================================
+1. INTRODUCTION                                          *narrow-introduction*
+
+`narrow.nvim` restricts a buffer's visible content to a chosen line range or
+character region — like Emacs's `narrow-to-region`.  Three implementation
+modes are available; the right one is picked automatically based on the
+user's `conceallevel`, and the mode + every other behavior (window placement,
+sync policy, source protection, region highlight, motion confinement) can
+be overridden per call or globally.
+
+The buffer's actual content is unchanged at all times; only the view is
+restricted.  Saving the file writes the FULL buffer.  No half-state risk.
+
+==============================================================================
+2. MODES                                                        *narrow-modes*
+
+Three modes implement the visible-restriction:
+
+`conceal`                                                     *narrow-conceal*
+  Visual hide via `conceal_lines` extmarks (Neovim ≥ 0.11) or per-byte
+  `conceal` marks on older builds.  Runs in the SAME buffer + window.
+  Lowest cost, no buffer copy, no sync logic.  Requires conceallevel ≥ 1
+  (we set it to 3 on the affected window for the duration; the user's
+  other windows / global setting are untouched).  Cursor is clamped to
+  the active region by a buffer-scoped autocmd.
+
+`scratch`                                                     *narrow-scratch*
+  Clones the slice into a separate scratch buffer with bidirectional sync
+  back to the source.  Window placement (current / split / vsplit / float
+  / tab) is configurable.  Source can optionally be set to `nomodifiable`
+  for the duration so all edits go through the mirror.  Sync policy is
+  configurable: live (default), manual, or none.  Picked automatically
+  when `conceallevel = 0` and `respect_conceallevel = true` (the default).
+
+`fold`                                                           *narrow-fold*
+  Fold-based hide.  Cheapest in lines-of-state but leaves the boundary
+  placeholder `+-- N lines folded --` row.  Useful for very large buffers
+  where conceal becomes slow.  Opt in via `mode = "fold"`.
+
+==============================================================================
+3. COMMANDS                                                  *narrow-commands*
+
+Several invocation shapes are supported:
+
+                                                                     *:Narrow*
+:Narrow                   With a visual selection (`'<` / `'>` marks),
+                          narrow to the selection (line OR character mode).
+                          Without a range or selection, errors with a
+                          usage hint.
+
+:[range]Narrow            Narrow to the given line range (e.g.
+                          `:5,42 Narrow`).
+
+:Narrow {lo} {hi}         Positional line range as args
+                          (`:Narrow 5 42` or `:Narrow 5,42`).
+
+:Narrow last              Re-narrow to the previously-narrowed region
+                          on this buffer (survives widen).
+
+:Narrow fold              Narrow to the fold containing the cursor.
+
+:Narrow window            Narrow to the visible viewport of the current
+                          window (`line('w0')` through `line('w$')`).
+
+:Narrow ts                Narrow to the innermost tree-sitter named node
+                          at the cursor.
+
+:Narrow!                  Bang variant: forces scratch mode in the
+                          current window (instead of whatever window
+                          shape config picks).
+
+                                                                      *:Widen*
+:Widen                    Restore the buffer's full view (clears the
+                          active narrow).
+
+==============================================================================
+4. LUA API                                                        *narrow-api*
+
+Every function accepts `bufnr = 0` to mean the current buffer.  All return
+`nil` on success or an error string on failure.
+
+------------------------------------------------------------------------------
+4.1 Core                                                     *narrow-api-core*
+
+                                                           *narrow.to_range()*
+narrow.to_range(bufnr, start_line, end_line, opts)
+                Narrow to a whole-line range.  `start_line` and `end_line`
+                are 1-based, inclusive.  See |narrow-opts| for `opts`.
+
+                                                          *narrow.to_region()*
+narrow.to_region(bufnr, sr, sc, er, ec, opts)
+                Narrow to a character region.  `(sr, sc)` is the start
+                position, `(er, ec)` the end position — all 0-based; `ec`
+                is exclusive on the column.
+
+                                                          *narrow.to_visual()*
+narrow.to_visual(bufnr, opts)
+                Read the `'<` / `'>` marks (the most recent visual
+                selection) and narrow to that region.
+
+                                                            *narrow.to_node()*
+narrow.to_node(bufnr, node, opts)
+                Narrow to the byte range of a tree-sitter `TSNode`.
+                Caller picks the node (e.g. via |vim.treesitter.get_node|
+                + walk to an ancestor type).
+
+                                                              *narrow.widen()*
+narrow.widen(bufnr)
+                Restore the buffer's full view.  Cleans up extmarks /
+                autocmds / scratch buffer / saved options as appropriate
+                for the active mode.
+
+                                                             *narrow.toggle()*
+narrow.toggle(bufnr, start_line, end_line, opts)
+                Narrow if widened, widen if narrowed.
+
+------------------------------------------------------------------------------
+4.2 Helpers                                               *narrow-api-helpers*
+
+                                                               *narrow.last()*
+narrow.last(bufnr, opts)
+                Re-narrow to the previously-narrowed region.  Survives
+                widen so the user can collapse, do work elsewhere, then
+                jump back without re-selecting.
+
+                                                               *narrow.fold()*
+narrow.fold(bufnr, opts)
+                Narrow to the fold containing the cursor.  Falls back in
+                this order: closed fold → open fold → indent block.
+
+                                                             *narrow.window()*
+narrow.window(bufnr, opts)
+                Narrow to the visible viewport of the current window.
+
+------------------------------------------------------------------------------
+4.3 Sync controls (scratch mode)                             *narrow-api-sync*
+
+When the active narrow is in scratch mode, the source buffer and the
+scratch mirror sync edits bidirectionally by default.  Use these to
+pause, resume, or one-shot sync without widening.  No-op when the
+active narrow isn't in scratch mode.
+
+                                                         *narrow.break_sync()*
+narrow.break_sync(bufnr)
+                Pause sync.  Edits to source and scratch can diverge
+                freely until |narrow.resume_sync()|.
+
+                                                        *narrow.resume_sync()*
+narrow.resume_sync(bufnr)
+                Resume sync.  Does NOT auto-flush divergent state — call
+                |narrow.sync_now()| first if you want one side to win.
+
+                                                           *narrow.sync_now()*
+narrow.sync_now(bufnr, direction)
+                One-shot sync.  `direction` is "scratch_to_source"
+                (default — push mirror edits to source) or
+                "source_to_scratch" (mirror the source's current state).
+
+------------------------------------------------------------------------------
+4.4 Mode switching                                           *narrow-api-mode*
+
+                                                           *narrow.set_mode()*
+narrow.set_mode(bufnr, new_mode, opts)
+                Switch the active narrow's display mode without losing
+                the region.  `new_mode` is "conceal" / "scratch" /
+                "fold".  Implemented as widen + re-narrow with the new
+                mode; no flicker because synchronous Lua API calls don't
+                trigger intermediate redraws — the screen repaints
+                ONCE at the final state.
+
+------------------------------------------------------------------------------
+4.5 Introspection                                   *narrow-api-introspection*
+
+                                                        *narrow.is_narrowed()*
+narrow.is_narrowed(bufnr) → boolean
+
+                                                             *narrow.region()*
+narrow.region(bufnr) → sr, sc, er, ec  | nil
+
+                                                             *narrow.status()*
+narrow.status(bufnr) → string
+                Compact human-readable status string ("Narrowed: L5-L42"
+                or "Narrowed: 5:7-42:13").  Empty string when not
+                narrowed.  Drop into a winbar / statusline expression.
+
+                                                               *narrow.list()*
+narrow.list() → table[]
+                Enumerate active narrows across every buffer.  Each
+                entry: `{ source, scratch?, sr, sc, er, ec, mode }`.
+
+                                                           *narrow.list_for()*
+narrow.list_for(bufnr) → table[]
+                Same shape as list(), filtered to one source buffer.
+
+                                                              *narrow.setup()*
+narrow.setup(opts)
+                Optional.  Defaults work without setup.  See
+                |narrow-configuration|.
+
+                                                             *narrow.config()*
+narrow.config() → table
+                Effective config snapshot (a deep copy).  Useful for
+                tests and integrators that want to read defaults.
+
+==============================================================================
+5. CONFIGURATION                                        *narrow-configuration*
+
+Pass to |narrow.setup()|:
+>
+    require("narrow").setup({
+      mode                 = "auto",   -- "auto" | "conceal" | "scratch" | "fold"
+      respect_conceallevel = true,     -- "auto" → scratch when conceallevel = 0
+
+      -- Source-side behavior during scratch mode.
+      protect_source       = true,     -- source `nomodifiable` while scratch is open
+      highlight_region     = true,
+      highlight_group      = "Visual",
+
+      -- Scratch-mode window placement.
+      scratch_window = {
+        type     = "current",  -- "current" | "split" | "vsplit" | "float" | "tab"
+        position = "center",   -- "center" | "left" | "right" | "top" | "bottom"
+        width    = 0.95,
+        height   = 0.9,
+      },
+
+      -- Scratch-mode sync policy:
+      --   "live"    bidirectional sync on every edit (default)
+      --   "manual"  hooks installed but no-op until sync_now()
+      --   "none"    no sync (frozen snapshot — read-only review)
+      sync                 = "live",
+
+      -- Outline-motion overrides (gg / G / H / M / L / [[ / ]]) that
+      -- land at the narrow boundaries instead of the file's.  OFF by
+      -- default; see |narrow-confinement|.
+      motion_confinement   = false,
+    })
+<
+
+==============================================================================
+6. PER-CALL OPTIONS                                              *narrow-opts*
+
+Every entry function accepts an optional `opts` table that LAYERS over the
+global config:
+>
+    narrow.to_range(0, 5, 42, {
+      mode               = "scratch",   -- override config.mode
+      window             = { type = "float" },
+      sync               = "manual",    -- start paused
+      protect_source     = false,       -- don't lock source
+      highlight_region   = false,       -- skip the source-side highlight
+      motion_confinement = true,        -- enable for this call only
+    })
+<
+
+==============================================================================
+7. CONFINEMENT MODEL                                      *narrow-confinement*
+
+`narrow.nvim` confines the cursor to the active region via TWO mechanisms
+working together:
+
+`cursor-clamp` (always on)                               *narrow-cursor-clamp*
+                A buffer-scoped CursorMoved autocmd snaps the cursor
+                back into the active region whenever it lands outside.
+                KEY-AGNOSTIC: catches every motion regardless of which
+                key triggered it — if you've remapped `/` to `a`, use
+                flash.nvim's chord keys, or run a tree-sitter
+                textobject, the clamp fires after the motion lands and
+                the cursor returns.  Skipped in insert / visual modes
+                so it never interrupts typing or selection.
+
+`motion-confinement` (opt-in)                      *narrow-motion-confinement*
+                When `motion_confinement = true`, narrow.nvim adds
+                buffer-local mappings for outline motions — `gg`, `G`,
+                `H`, `M`, `L`, `[[`, `]]` — that LAND inside the region
+                instead of at file/window boundaries.  Each pre-existing
+                mapping is snapshotted before override and bit-for-bit
+                restored on |narrow.widen()| via |maparg()| / |mapset()|.
+
+                Search keys (`/`, `?`, `n`, `N`, `*`, `#`) are NEVER
+                touched — those are flash / leap / hop / sneak
+                territory.  Their effects are still confined by the
+                cursor-clamp above.
+
+                Default OFF: there are edge cases (mappings created
+                inside autocmds that fire AFTER attach()) where
+                snapshot/restore can't be perfectly round-trip.
+
+==============================================================================
+8. MULTI-INSTANCE                                      *narrow-multi-instance*
+
+Per-mode multi-instance behavior:
+
+`conceal` / `fold` modes      ONE region per source buffer.  A second
+                              `to_region` REPLACES the existing region.
+                              Visually, a single buffer can only render
+                              one contiguous "active" region without
+                              ambiguous boundaries.
+
+`scratch` mode                Every `to_region` opens a fresh scratch
+                              buffer.  Multiple scratches CAN exist for
+                              the same source — each in its own window
+                              — and they share live sync with the
+                              source.  This gives multi-instance per
+                              buffer naturally; |narrow.list()| /
+                              |narrow.list_for()| enumerate them.
+
+==============================================================================
+9. INTEGRATING FROM ANOTHER PLUGIN                        *narrow-integration*
+
+`narrow.nvim` is a library — caller plugins compute the line/character
+range using their language's parse tree, then delegate:
+>
+    -- organ.nvim's :OrgNarrowToSubtree, paraphrased:
+    function M.OrgNarrowToSubtree()
+      local bufnr = vim.api.nvim_get_current_buf()
+      local hl    = require("organ.structure")._find_containing_headline(
+                      bufnr, vim.fn.line("."))
+      if not hl then return end
+      local end_line = require("organ.structure")._subtree_end(bufnr, hl)
+      local err = require("narrow").to_range(bufnr, hl.line, end_line, {
+        mode = "scratch",
+        window = { type = "float" },
+      })
+      if err then vim.notify(err, vim.log.levels.WARN) end
+    end
+<
+The library never installs filetype-specific helpers; that's the caller's
+domain.
+
+==============================================================================
+10. COLLISION SAFETY                                 *narrow-collision-safety*
+
+`narrow.nvim` tries to be a quiet citizen:
+
+  * Buffer-local state via `vim.b[bufnr]`.  No global tables that
+    persist past `:lua` reload.
+  * Namespaced extmarks (`narrow_nvim` / `narrow_nvim_src_hl` /
+    `narrow_nvim_scratch`).  Only our own marks are touched on cleanup.
+  * Buffer-scoped autocmds (`buffer = bufnr`) — never global pattern
+    autocmds that might fire on other plugins' buffers.
+  * No keymaps installed by default.  Define your own via the Lua API
+    or use the `:Narrow` / `:Widen` commands.
+  * Motion-confinement OFF by default; when enabled, snapshots every
+    pre-existing user mapping via |maparg()| and restores via
+    |mapset()| on widen.
+  * `conceallevel` / `concealcursor` are saved before the narrow and
+    restored on widen.  Modifications during the narrow trigger an
+    OptionSet guard that re-asserts our values; if you NEED to change
+    conceallevel during a narrow, widen first.
+  * `modifiable` on the source buffer is saved + restored when
+    `protect_source = true`.
+
+If any of these conflict with a plugin you depend on, override the
+relevant config key or pass per-call opts that disable the problematic
+behavior.
+
+==============================================================================
+vim:tw=78:ts=8:noet:ft=help:norl:
