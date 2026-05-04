@@ -72,26 +72,26 @@ local _config = {
   -- conceallevel = 0 (or `respect_conceallevel = true` is set);
   -- "conceal" forces conceal mode; "scratch" forces scratch mode;
   -- "fold" forces fold mode.
-  mode                  = "auto",
-  respect_conceallevel  = true,
+  mode = "auto",
+  respect_conceallevel = true,
   -- Scratch-mode window placement.  See M.setup() for shape.
   scratch_window = {
-    type     = "current",   -- "current" | "float" | "split" | "vsplit" | "tab"
-    position = "center",    -- "center" | "left" | "right" | "top" | "bottom"
-    width    = 0.95,
-    height   = 0.9,
+    type = "current", -- "current" | "float" | "split" | "vsplit" | "tab"
+    position = "center", -- "center" | "left" | "right" | "top" | "bottom"
+    width = 0.95,
+    height = 0.9,
   },
   -- Source-side behavior during scratch mode.
-  protect_source        = true,
-  highlight_region      = true,
-  highlight_group       = "Visual",
+  protect_source = true,
+  highlight_region = true,
+  highlight_group = "Visual",
   -- Sync policy for scratch-mode mirrors.  Default "live" mirrors
   -- edits both ways immediately.  "manual" wires up the attach()
   -- hooks but the on-edit callbacks no-op until the user calls
   -- |narrow.sync_now()|.  "none" skips wiring entirely (the
   -- scratch is a frozen snapshot — useful for read-only review).
   -- Per-call `opts.sync` overrides.
-  sync                  = "live",  -- "live" | "manual" | "none"
+  sync = "live", -- "live" | "manual" | "none"
   -- Motion-key confinement (Emacs-style: `gg` / `G` / `H`/`M`/`L`
   -- / `[[`/`]]` clamp to the active region).  OFF by default
   -- because — even with our snapshot/restore safety net — there
@@ -102,7 +102,7 @@ local _config = {
   -- touched regardless — flash / leap / hop hook there.  The
   -- standing CursorMoved cursor-clamp covers the rare out-of-
   -- region landing without remapping anything.
-  motion_confinement    = false,
+  motion_confinement = false,
 }
 
 -- Snap the cursor back into the active region if it landed
@@ -122,7 +122,9 @@ end
 
 local function clamp_cursor(bufnr)
   local s = _state[bufnr]
-  if not s then return end
+  if not s then
+    return
+  end
   -- Skip in insert / visual modes — clamping the cursor mid-typing
   -- breaks the input flow, and clamping the visual-end disrupts
   -- selection.  Cursor-clamp re-fires on the FIRST CursorMoved
@@ -133,8 +135,15 @@ local function clamp_cursor(bufnr)
   -- "i"/"ic"/"ix" for insert).
   local mode = vim.fn.mode(true)
   local first = mode:sub(1, 1)
-  if first == "i" or first == "v" or first == "V" or first == "\22"
-     or first == "R" or first == "s" or first == "S" then
+  if
+    first == "i"
+    or first == "v"
+    or first == "V"
+    or first == "\22"
+    or first == "R"
+    or first == "s"
+    or first == "S"
+  then
     return
   end
   -- Only clamp the CURRENT window when it shows our buffer.  A
@@ -142,16 +151,21 @@ local function clamp_cursor(bufnr)
   -- window showing the buffer; the active window is the one whose
   -- cursor actually changed.
   local winid = vim.api.nvim_get_current_win()
-  if not vim.api.nvim_win_is_valid(winid) then return end
-  if vim.api.nvim_win_get_buf(winid) ~= bufnr then return end
+  if not vim.api.nvim_win_is_valid(winid) then
+    return
+  end
+  if vim.api.nvim_win_get_buf(winid) ~= bufnr then
+    return
+  end
   local ok, pos = pcall(vim.api.nvim_win_get_cursor, winid)
-  if not ok or not pos then return end
+  if not ok or not pos then
+    return
+  end
   local row, col = pos[1] - 1, pos[2]
   -- Before region start?  (row < sr) OR (same row, col < sc)
   if row < s.start_row or (row == s.start_row and col < s.start_col) then
     local target_col = math.min(s.start_col, max_col_on_row(bufnr, s.start_row))
-    pcall(vim.api.nvim_win_set_cursor, winid,
-      { s.start_row + 1, target_col })
+    pcall(vim.api.nvim_win_set_cursor, winid, { s.start_row + 1, target_col })
     return
   end
   -- After region end?  end_col is EXCLUSIVE — cursor at col ==
@@ -160,8 +174,7 @@ local function clamp_cursor(bufnr)
   if row > s.end_row or (row == s.end_row and col >= s.end_col) then
     local last_valid = math.max(s.end_col - 1, 0)
     local clamp_col = math.min(last_valid, max_col_on_row(bufnr, s.end_row))
-    pcall(vim.api.nvim_win_set_cursor, winid,
-      { s.end_row + 1, clamp_col })
+    pcall(vim.api.nvim_win_set_cursor, winid, { s.end_row + 1, clamp_col })
   end
 end
 
@@ -187,7 +200,8 @@ local function hide_full_line(bufnr, row)
     local len = line and #line or 0
     if len > 0 then
       pcall(vim.api.nvim_buf_set_extmark, bufnr, NS, row, 0, {
-        end_col = len, conceal = "",
+        end_col = len,
+        conceal = "",
       })
     end
   end
@@ -196,10 +210,13 @@ end
 -- Source-buffer region highlight (visual feedback during scratch
 -- mode).  Runs only when `_config.highlight_region` is true.
 local function highlight_source_region(source, sr, sc, er, ec)
-  if not _config.highlight_region then return end
+  if not _config.highlight_region then
+    return
+  end
   pcall(vim.api.nvim_buf_clear_namespace, source, SRC_HL_NS, 0, -1)
   pcall(vim.api.nvim_buf_set_extmark, source, SRC_HL_NS, sr, sc, {
-    end_row = er, end_col = ec,
+    end_row = er,
+    end_col = ec,
     hl_group = _config.highlight_group or "Visual",
     hl_eol = true,
   })
@@ -212,12 +229,17 @@ end
 local function place_conceal_marks(bufnr, sr, sc, er, ec)
   pcall(vim.api.nvim_buf_clear_namespace, bufnr, NS, 0, -1)
   local last = vim.api.nvim_buf_line_count(bufnr)
-  for r = 0, sr - 1 do hide_full_line(bufnr, r) end
-  for r = er + 1, last - 1 do hide_full_line(bufnr, r) end
+  for r = 0, sr - 1 do
+    hide_full_line(bufnr, r)
+  end
+  for r = er + 1, last - 1 do
+    hide_full_line(bufnr, r)
+  end
   -- Partial-line conceal at start_row (chars [0, sc)).
   if sc > 0 then
     pcall(vim.api.nvim_buf_set_extmark, bufnr, NS, sr, 0, {
-      end_col = sc, conceal = "",
+      end_col = sc,
+      conceal = "",
     })
   end
   -- Partial-line conceal at end_row (chars [ec, EOL)).
@@ -226,7 +248,8 @@ local function place_conceal_marks(bufnr, sr, sc, er, ec)
     local len = line and #line or 0
     if ec < len then
       pcall(vim.api.nvim_buf_set_extmark, bufnr, NS, er, ec, {
-        end_col = len, conceal = "",
+        end_col = len,
+        conceal = "",
       })
     end
   end
@@ -234,7 +257,9 @@ end
 
 --- True iff the buffer currently has an active narrow.
 function M.is_narrowed(bufnr)
-  if bufnr == 0 then bufnr = vim.api.nvim_get_current_buf() end
+  if bufnr == 0 then
+    bufnr = vim.api.nvim_get_current_buf()
+  end
   return _state[bufnr] ~= nil
 end
 
@@ -242,9 +267,13 @@ end
 --- (start_row, start_col, end_row, end_col), all 0-based; end is
 --- exclusive on the column.
 function M.region(bufnr)
-  if bufnr == 0 then bufnr = vim.api.nvim_get_current_buf() end
+  if bufnr == 0 then
+    bufnr = vim.api.nvim_get_current_buf()
+  end
   local s = _state[bufnr]
-  if not s then return nil end
+  if not s then
+    return nil
+  end
   return s.start_row, s.start_col, s.end_row, s.end_col
 end
 
@@ -259,26 +288,50 @@ end
 --- → scratch).  Returns "conceal" | "scratch" | "fold".
 local function pick_mode(bufnr, opts)
   opts = opts or {}
-  if opts.mode then return opts.mode end
-  if _config.mode and _config.mode ~= "auto" then return _config.mode end
-  if not _config.respect_conceallevel then return "conceal" end
+  if opts.mode then
+    return opts.mode
+  end
+  if _config.mode and _config.mode ~= "auto" then
+    return _config.mode
+  end
+  if not _config.respect_conceallevel then
+    return "conceal"
+  end
   local winid = vim.fn.bufwinid(bufnr)
-  if winid <= 0 then return "conceal" end
+  if winid <= 0 then
+    return "conceal"
+  end
   local cl = vim.api.nvim_get_option_value("conceallevel", { win = winid })
-  if cl == 0 then return "scratch" end
+  if cl == 0 then
+    return "scratch"
+  end
   return "conceal"
 end
 
 function M.to_region(bufnr, sr, sc, er, ec, opts)
-  if bufnr == 0 then bufnr = vim.api.nvim_get_current_buf() end
-  if not vim.api.nvim_buf_is_valid(bufnr) then return "invalid buffer" end
+  if bufnr == 0 then
+    bufnr = vim.api.nvim_get_current_buf()
+  end
+  if not vim.api.nvim_buf_is_valid(bufnr) then
+    return "invalid buffer"
+  end
   local last = vim.api.nvim_buf_line_count(bufnr)
-  if type(sr) ~= "number" or type(sc) ~= "number"
-     or type(er) ~= "number" or type(ec) ~= "number"
-     or sr < 0 or er >= last
-     or er < sr or (er == sr and ec <= sc) then
+  if
+    type(sr) ~= "number"
+    or type(sc) ~= "number"
+    or type(er) ~= "number"
+    or type(ec) ~= "number"
+    or sr < 0
+    or er >= last
+    or er < sr
+    or (er == sr and ec <= sc)
+  then
     return ("invalid region (%s,%s)→(%s,%s)"):format(
-      tostring(sr), tostring(sc), tostring(er), tostring(ec))
+      tostring(sr),
+      tostring(sc),
+      tostring(er),
+      tostring(ec)
+    )
   end
 
   -- Record for M.last() — survives widen.
@@ -318,7 +371,7 @@ function M.to_region(bufnr, sr, sc, er, ec, opts)
   else
     winid = vim.fn.bufwinid(bufnr)
     if winid > 0 then
-      saved_cl = vim.api.nvim_get_option_value("conceallevel",  { win = winid })
+      saved_cl = vim.api.nvim_get_option_value("conceallevel", { win = winid })
       saved_cc = vim.api.nvim_get_option_value("concealcursor", { win = winid })
     end
   end
@@ -333,7 +386,7 @@ function M.to_region(bufnr, sr, sc, er, ec, opts)
   local function apply_window_conceal()
     for _, w in ipairs(vim.api.nvim_list_wins()) do
       if vim.api.nvim_win_get_buf(w) == bufnr then
-        pcall(vim.api.nvim_set_option_value, "conceallevel",  3,      { win = w })
+        pcall(vim.api.nvim_set_option_value, "conceallevel", 3, { win = w })
         pcall(vim.api.nvim_set_option_value, "concealcursor", "nvic", { win = w })
       end
     end
@@ -349,48 +402,52 @@ function M.to_region(bufnr, sr, sc, er, ec, opts)
   local autocmd_ids
   if not prev then
     autocmd_ids = {}
-    autocmd_ids[#autocmd_ids + 1] = vim.api.nvim_create_autocmd(
-      { "CursorMoved", "CursorMovedI" },
-      {
-        group = AUGROUP, buffer = bufnr,
-        callback = function() clamp_cursor(bufnr) end,
-      })
-    autocmd_ids[#autocmd_ids + 1] = vim.api.nvim_create_autocmd(
-      "OptionSet",
-      {
-        group = AUGROUP,
-        pattern = { "conceallevel", "concealcursor" },
-        callback = function()
-          if not _state[bufnr] then return end
-          -- Only re-apply on windows currently showing OUR buffer.
-          local cur_buf = vim.api.nvim_get_current_buf()
-          if cur_buf == bufnr then apply_window_conceal() end
-        end,
-      })
+    autocmd_ids[#autocmd_ids + 1] = vim.api.nvim_create_autocmd({ "CursorMoved", "CursorMovedI" }, {
+      group = AUGROUP,
+      buffer = bufnr,
+      callback = function()
+        clamp_cursor(bufnr)
+      end,
+    })
+    autocmd_ids[#autocmd_ids + 1] = vim.api.nvim_create_autocmd("OptionSet", {
+      group = AUGROUP,
+      pattern = { "conceallevel", "concealcursor" },
+      callback = function()
+        if not _state[bufnr] then
+          return
+        end
+        -- Only re-apply on windows currently showing OUR buffer.
+        local cur_buf = vim.api.nvim_get_current_buf()
+        if cur_buf == bufnr then
+          apply_window_conceal()
+        end
+      end,
+    })
     -- BufWinEnter: when the narrowed buffer reappears in a window
     -- (e.g. user :buffer'd back to it), re-assert conceallevel.
-    autocmd_ids[#autocmd_ids + 1] = vim.api.nvim_create_autocmd(
-      { "BufWinEnter", "WinEnter" },
-      {
-        group = AUGROUP, buffer = bufnr,
-        callback = function()
-          if _state[bufnr] then apply_window_conceal() end
-        end,
-      })
+    autocmd_ids[#autocmd_ids + 1] = vim.api.nvim_create_autocmd({ "BufWinEnter", "WinEnter" }, {
+      group = AUGROUP,
+      buffer = bufnr,
+      callback = function()
+        if _state[bufnr] then
+          apply_window_conceal()
+        end
+      end,
+    })
   else
     autocmd_ids = prev._autocmd_ids
   end
 
   _state[bufnr] = {
-    start_row             = sr,
-    start_col             = sc,
-    end_row               = er,
-    end_col               = ec,
-    mode                  = "conceal",
-    _winid                = winid,
-    _saved_conceallevel   = saved_cl,
-    _saved_concealcursor  = saved_cc,
-    _autocmd_ids          = autocmd_ids,
+    start_row = sr,
+    start_col = sc,
+    end_row = er,
+    end_col = ec,
+    mode = "conceal",
+    _winid = winid,
+    _saved_conceallevel = saved_cl,
+    _saved_concealcursor = saved_cc,
+    _autocmd_ids = autocmd_ids,
   }
   -- Optional motion-confinement: install buffer-local outline
   -- mappings (gg/G/H/M/L/[[/]]) that land at narrow boundaries.
@@ -413,16 +470,28 @@ end
 --- (1-based, inclusive).  Translates to a region from (start_line-1,
 --- 0) to (end_line-1, MAX_INT).
 function M.to_range(bufnr, start_line, end_line, opts)
-  if bufnr == 0 then bufnr = vim.api.nvim_get_current_buf() end
-  if not vim.api.nvim_buf_is_valid(bufnr) then return "invalid buffer" end
-  local last = vim.api.nvim_buf_line_count(bufnr)
-  if type(start_line) ~= "number" or type(end_line) ~= "number"
-     or end_line < start_line or start_line < 1 or end_line > last then
-    return ("invalid line range [%s, %s] (buffer has %d lines)"):format(
-      tostring(start_line), tostring(end_line), last)
+  if bufnr == 0 then
+    bufnr = vim.api.nvim_get_current_buf()
   end
-  local end_col_line = (vim.api.nvim_buf_get_lines(bufnr,
-    end_line - 1, end_line, false) or { "" })[1] or ""
+  if not vim.api.nvim_buf_is_valid(bufnr) then
+    return "invalid buffer"
+  end
+  local last = vim.api.nvim_buf_line_count(bufnr)
+  if
+    type(start_line) ~= "number"
+    or type(end_line) ~= "number"
+    or end_line < start_line
+    or start_line < 1
+    or end_line > last
+  then
+    return ("invalid line range [%s, %s] (buffer has %d lines)"):format(
+      tostring(start_line),
+      tostring(end_line),
+      last
+    )
+  end
+  local end_col_line = (vim.api.nvim_buf_get_lines(bufnr, end_line - 1, end_line, false) or { "" })[1]
+    or ""
   return M.to_region(bufnr, start_line - 1, 0, end_line - 1, #end_col_line, opts)
 end
 
@@ -436,7 +505,9 @@ function M.to_visual(bufnr, opts)
   local lo = vim.fn.getpos("'<")
   local hi = vim.fn.getpos("'>")
   -- getpos returns { bufnum, lnum, col, off } — 1-based.
-  if lo[2] < 1 or hi[2] < 1 then return "no visual selection" end
+  if lo[2] < 1 or hi[2] < 1 then
+    return "no visual selection"
+  end
   local sr = lo[2] - 1
   local sc = math.max(0, lo[3] - 1)
   local er = hi[2] - 1
@@ -475,16 +546,13 @@ function M.widen(bufnr)
   elseif s.mode == "fold" then
     if s._winid and vim.api.nvim_win_is_valid(s._winid) then
       if s._saved_foldexpr ~= nil then
-        pcall(vim.api.nvim_set_option_value, "foldexpr",
-          s._saved_foldexpr, { win = s._winid })
+        pcall(vim.api.nvim_set_option_value, "foldexpr", s._saved_foldexpr, { win = s._winid })
       end
       if s._saved_foldmethod ~= nil then
-        pcall(vim.api.nvim_set_option_value, "foldmethod",
-          s._saved_foldmethod, { win = s._winid })
+        pcall(vim.api.nvim_set_option_value, "foldmethod", s._saved_foldmethod, { win = s._winid })
       end
       if s._saved_foldlevel ~= nil then
-        pcall(vim.api.nvim_set_option_value, "foldlevel",
-          s._saved_foldlevel, { win = s._winid })
+        pcall(vim.api.nvim_set_option_value, "foldlevel", s._saved_foldlevel, { win = s._winid })
       end
     end
     vim.b[bufnr].narrow_fold_state = nil
@@ -499,12 +567,10 @@ function M.widen(bufnr)
     for _, w in ipairs(vim.api.nvim_list_wins()) do
       if vim.api.nvim_win_get_buf(w) == bufnr then
         if s._saved_conceallevel ~= nil then
-          pcall(vim.api.nvim_set_option_value, "conceallevel",
-            s._saved_conceallevel, { win = w })
+          pcall(vim.api.nvim_set_option_value, "conceallevel", s._saved_conceallevel, { win = w })
         end
         if s._saved_concealcursor ~= nil then
-          pcall(vim.api.nvim_set_option_value, "concealcursor",
-            s._saved_concealcursor, { win = w })
+          pcall(vim.api.nvim_set_option_value, "concealcursor", s._saved_concealcursor, { win = w })
         end
       end
     end
@@ -538,7 +604,9 @@ function M.status(bufnr)
     bufnr = vim.api.nvim_get_current_buf()
   end
   local s = _state[bufnr]
-  if not s then return "" end
+  if not s then
+    return ""
+  end
   local sr, sc, er, ec = s.start_row, s.start_col, s.end_row, s.end_col
   -- Full-line shape: sc == 0 AND ec == EOL of er.
   local er_line = (vim.api.nvim_buf_get_lines(bufnr, er, er + 1, false) or { "" })[1] or ""
@@ -550,7 +618,9 @@ end
 
 --- Module setup — optional. Defaults work out of the box.
 function M.setup(opts)
-  if type(opts) ~= "table" then return end
+  if type(opts) ~= "table" then
+    return
+  end
   _config = vim.tbl_deep_extend("force", _config, opts)
 end
 
@@ -565,13 +635,23 @@ end
 ---
 --- No-op when the buffer isn't currently narrowed.
 function M.set_mode(bufnr, new_mode, opts)
-  if bufnr == 0 or bufnr == nil then bufnr = vim.api.nvim_get_current_buf() end
+  if bufnr == 0 or bufnr == nil then
+    bufnr = vim.api.nvim_get_current_buf()
+  end
   local s = _state[bufnr]
-  if not s then return "buffer is not narrowed" end
+  if not s then
+    return "buffer is not narrowed"
+  end
   local sr, sc, er, ec = s.start_row, s.start_col, s.end_row, s.end_col
   M.widen(bufnr)
-  return M.to_region(bufnr, sr, sc, er, ec,
-    vim.tbl_extend("force", opts or {}, { mode = new_mode }))
+  return M.to_region(
+    bufnr,
+    sr,
+    sc,
+    er,
+    ec,
+    vim.tbl_extend("force", opts or {}, { mode = new_mode })
+  )
 end
 
 --- Resolve effective config snapshot (for tests + integrators).
@@ -632,9 +712,8 @@ function M._scratch_to_region(bufnr, sr, sc, er, ec, opts)
   opts = opts or {}
   local scratch = require("narrow.scratch")
   local merged = {
-    window = vim.tbl_deep_extend(
-      "force", _config.scratch_window or {}, opts.window or {}),
-    sync   = opts.sync or _config.sync,
+    window = vim.tbl_deep_extend("force", _config.scratch_window or {}, opts.window or {}),
+    sync = opts.sync or _config.sync,
   }
   local s_state = scratch.open(bufnr, sr, sc, er, ec, merged)
   if _config.highlight_region then
@@ -644,10 +723,12 @@ function M._scratch_to_region(bufnr, sr, sc, er, ec, opts)
     pcall(vim.api.nvim_set_option_value, "modifiable", false, { buf = bufnr })
   end
   _state[bufnr] = {
-    start_row = sr, start_col = sc,
-    end_row   = er, end_col   = ec,
-    mode      = "scratch",
-    _scratch  = s_state,
+    start_row = sr,
+    start_col = sc,
+    end_row = er,
+    end_col = ec,
+    mode = "scratch",
+    _scratch = s_state,
   }
   return nil
 end
@@ -664,22 +745,28 @@ function M._fold_to_region(bufnr, sr, sc, er, ec, opts)
   local saved_fm, saved_fl, saved_fe
   if winid > 0 then
     saved_fm = vim.api.nvim_get_option_value("foldmethod", { win = winid })
-    saved_fl = vim.api.nvim_get_option_value("foldlevel",  { win = winid })
-    saved_fe = vim.api.nvim_get_option_value("foldexpr",   { win = winid })
+    saved_fl = vim.api.nvim_get_option_value("foldlevel", { win = winid })
+    saved_fe = vim.api.nvim_get_option_value("foldexpr", { win = winid })
     vim.b[bufnr].narrow_fold_state = { sr = sr, er = er }
-    pcall(vim.api.nvim_set_option_value, "foldexpr",
-      "v:lua.require'narrow'.foldexpr(v:lnum)", { win = winid })
+    pcall(
+      vim.api.nvim_set_option_value,
+      "foldexpr",
+      "v:lua.require'narrow'.foldexpr(v:lnum)",
+      { win = winid }
+    )
     pcall(vim.api.nvim_set_option_value, "foldmethod", "expr", { win = winid })
-    pcall(vim.api.nvim_set_option_value, "foldlevel",  0,      { win = winid })
+    pcall(vim.api.nvim_set_option_value, "foldlevel", 0, { win = winid })
   end
   _state[bufnr] = {
-    start_row = sr, start_col = sc,
-    end_row   = er, end_col   = ec,
-    mode      = "fold",
+    start_row = sr,
+    start_col = sc,
+    end_row = er,
+    end_col = ec,
+    mode = "fold",
     _saved_foldmethod = saved_fm,
-    _saved_foldlevel  = saved_fl,
-    _saved_foldexpr   = saved_fe,
-    _winid            = winid,
+    _saved_foldlevel = saved_fl,
+    _saved_foldexpr = saved_fe,
+    _winid = winid,
   }
   return nil
 end
@@ -688,8 +775,12 @@ end
 --- lines inside the active range, "9" for outside.
 function M.foldexpr(lnum)
   local s = vim.b.narrow_fold_state
-  if not s then return "0" end
-  if lnum >= s.sr + 1 and lnum <= s.er + 1 then return "0" end
+  if not s then
+    return "0"
+  end
+  if lnum >= s.sr + 1 and lnum <= s.er + 1 then
+    return "0"
+  end
   return "9"
 end
 
@@ -784,13 +875,13 @@ function M.list()
   for bufnr, s in pairs(_state) do
     if vim.api.nvim_buf_is_valid(bufnr) then
       out[#out + 1] = {
-        source  = bufnr,
+        source = bufnr,
         scratch = s._scratch and s._scratch.scratch or nil,
-        sr      = s.start_row,
-        sc      = s.start_col,
-        er      = s.end_row,
-        ec      = s.end_col,
-        mode    = s.mode or "conceal",
+        sr = s.start_row,
+        sc = s.start_col,
+        er = s.end_row,
+        ec = s.end_col,
+        mode = s.mode or "conceal",
       }
     end
   end

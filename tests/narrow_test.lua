@@ -12,8 +12,12 @@ narrow.setup({ mode = "conceal" })
 
 local fails = 0
 local function check(label, ok, detail)
-  if ok then print("PASS  " .. label)
-  else fails = fails + 1; print("FAIL  " .. label .. (detail and (": " .. detail) or "")) end
+  if ok then
+    print("PASS  " .. label)
+  else
+    fails = fails + 1
+    print("FAIL  " .. label .. (detail and (": " .. detail) or ""))
+  end
 end
 
 -- ---------------------------------------------------------------------------
@@ -24,15 +28,22 @@ do
   local b = vim.api.nvim_create_buf(false, true)
   vim.api.nvim_set_current_buf(b)
   vim.api.nvim_buf_set_lines(b, 0, -1, false, {
-    "line 1", "line 2", "line 3", "line 4", "line 5", "line 6",
+    "line 1",
+    "line 2",
+    "line 3",
+    "line 4",
+    "line 5",
+    "line 6",
   })
   local err = narrow.to_range(b, 3, 5)
   check("to_range: returns nil on success", err == nil, tostring(err))
   check("to_range: is_narrowed = true", narrow.is_narrowed(b))
   -- Buffer content unchanged.
   local lines = vim.api.nvim_buf_get_lines(b, 0, -1, false)
-  check("to_range: buffer content NOT mutated", #lines == 6
-    and lines[3] == "line 3" and lines[5] == "line 5")
+  check(
+    "to_range: buffer content NOT mutated",
+    #lines == 6 and lines[3] == "line 3" and lines[5] == "line 5"
+  )
   -- Conceal extmarks placed on outside lines.  On Neovim 0.11+ we
   -- use `conceal_lines = ""`; on 0.10 we fall back to a per-byte
   -- `conceal = ""` mark covering the whole line text.  Either way
@@ -106,13 +117,19 @@ do
 
   narrow.to_range(b, 2, 2)
   local during = vim.api.nvim_get_option_value("conceallevel", { win = 0 })
-  check("narrow: conceallevel forced to 3 on the active window",
-    during == 3, "got " .. tostring(during))
+  check(
+    "narrow: conceallevel forced to 3 on the active window",
+    during == 3,
+    "got " .. tostring(during)
+  )
 
   narrow.widen(b)
   local after = vim.api.nvim_get_option_value("conceallevel", { win = 0 })
-  check("widen: conceallevel restored to user's prior value (1)",
-    after == 1, "got " .. tostring(after))
+  check(
+    "widen: conceallevel restored to user's prior value (1)",
+    after == 1,
+    "got " .. tostring(after)
+  )
 end
 
 -- ---------------------------------------------------------------------------
@@ -125,9 +142,11 @@ do
   check("region: nil before narrow", narrow.region(b) == nil)
   narrow.to_range(b, 2, 3)
   local sr, sc, er, ec = narrow.region(b)
-  check("region: returns 0-based bounds",
+  check(
+    "region: returns 0-based bounds",
     sr == 1 and sc == 0 and er == 2 and ec == 1,
-    ("got (%s,%s,%s,%s)"):format(tostring(sr), tostring(sc), tostring(er), tostring(ec)))
+    ("got (%s,%s,%s,%s)"):format(tostring(sr), tostring(sc), tostring(er), tostring(ec))
+  )
   narrow.widen(b)
 end
 
@@ -150,22 +169,32 @@ end
 do
   local b = vim.api.nvim_create_buf(false, true)
   vim.api.nvim_buf_set_lines(b, 0, -1, false, {
-    "alpha", "beta", "gamma", "delta",
+    "alpha",
+    "beta",
+    "gamma",
+    "delta",
   })
   vim.api.nvim_set_current_buf(b)
-  check("status: empty when not narrowed", narrow.status(b) == "",
-    "got " .. tostring(narrow.status(b)))
+  check(
+    "status: empty when not narrowed",
+    narrow.status(b) == "",
+    "got " .. tostring(narrow.status(b))
+  )
 
   narrow.to_range(b, 2, 3)
-  check("status: full-line range → `Narrowed: L2-L3`",
+  check(
+    "status: full-line range → `Narrowed: L2-L3`",
     narrow.status(b) == "Narrowed: L2-L3",
-    "got " .. tostring(narrow.status(b)))
+    "got " .. tostring(narrow.status(b))
+  )
   narrow.widen(b)
 
   narrow.to_region(b, 1, 2, 2, 3)
-  check("status: sub-line region → `Narrowed: 2:3-3:3`",
+  check(
+    "status: sub-line region → `Narrowed: 2:3-3:3`",
     narrow.status(b) == "Narrowed: 2:3-3:3",
-    "got " .. tostring(narrow.status(b)))
+    "got " .. tostring(narrow.status(b))
+  )
   narrow.widen(b)
 end
 
@@ -180,15 +209,17 @@ do
   vim.api.nvim_set_option_value("conceallevel", 0, { win = 0 })
 
   narrow.to_range(b, 2, 3)
-  narrow.to_range(b, 4, 5)  -- replace
+  narrow.to_range(b, 4, 5) -- replace
   local sr, _, er, _ = narrow.region(b)
-  check("re-narrow: region updated", sr == 3 and er == 4,
-    ("got sr=%s er=%s"):format(tostring(sr), tostring(er)))
+  check(
+    "re-narrow: region updated",
+    sr == 3 and er == 4,
+    ("got sr=%s er=%s"):format(tostring(sr), tostring(er))
+  )
 
   narrow.widen(b)
   local cl = vim.api.nvim_get_option_value("conceallevel", { win = 0 })
-  check("re-narrow + widen: original conceallevel (0) restored",
-    cl == 0, "got " .. tostring(cl))
+  check("re-narrow + widen: original conceallevel (0) restored", cl == 0, "got " .. tostring(cl))
 end
 
 if fails > 0 then

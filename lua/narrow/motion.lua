@@ -49,13 +49,13 @@ local _snapshots = {}
 -- The keys we override.  Each entry is { lhs = key, op = "start"|"end"|"clamp" }
 -- where `op` describes how to confine.
 local KEYS = {
-  { lhs = "gg",  op = "start"  },
-  { lhs = "G",   op = "end"    },
-  { lhs = "H",   op = "clamp"  },  -- viewport-top: clamp to narrow start
-  { lhs = "M",   op = "clamp"  },  -- middle of viewport
-  { lhs = "L",   op = "clamp"  },  -- viewport-bottom: clamp to narrow end
-  { lhs = "[[",  op = "start"  },  -- jump to start of section: narrow start
-  { lhs = "]]",  op = "end"    },  -- jump to end of section: narrow end
+  { lhs = "gg", op = "start" },
+  { lhs = "G", op = "end" },
+  { lhs = "H", op = "clamp" }, -- viewport-top: clamp to narrow start
+  { lhs = "M", op = "clamp" }, -- middle of viewport
+  { lhs = "L", op = "clamp" }, -- viewport-bottom: clamp to narrow end
+  { lhs = "[[", op = "start" }, -- jump to start of section: narrow start
+  { lhs = "]]", op = "end" }, -- jump to end of section: narrow end
 }
 
 -- Snapshot the user's current buffer-local mapping for `lhs`
@@ -63,11 +63,15 @@ local KEYS = {
 -- user mapping exists.
 local function snapshot_mapping(bufnr, lhs)
   local ok, info = pcall(vim.fn.maparg, lhs, "n", false, true)
-  if not ok or not info or vim.tbl_isempty(info) then return nil end
+  if not ok or not info or vim.tbl_isempty(info) then
+    return nil
+  end
   -- Only snapshot if the mapping is buffer-local for `bufnr`.
   -- Global mappings are NOT ours to restore — they'll be in effect
   -- again the moment we delete our buffer-local override.
-  if info.buffer ~= bufnr and info.buffer ~= 0 then return nil end
+  if info.buffer ~= bufnr and info.buffer ~= 0 then
+    return nil
+  end
   return info
 end
 
@@ -76,7 +80,9 @@ local function restore_mapping(bufnr, lhs, snap)
   -- Always delete our override first; if there was no snapshot,
   -- that's the entire restore.
   pcall(vim.api.nvim_buf_del_keymap, bufnr, "n", lhs)
-  if not snap then return end
+  if not snap then
+    return
+  end
   -- Re-create the user's mapping using the snapshot.  `mapset` is
   -- the Vim built-in for this round-trip; it preserves every
   -- `silent` / `expr` / `nowait` / `desc` / `callback` field that
@@ -97,8 +103,12 @@ end
 --- Idempotent: a second call with a new range replaces the old
 --- mappings (without losing the original user-mapping snapshot).
 function M.attach(bufnr, start_line, end_line)
-  if not vim.api.nvim_buf_is_valid(bufnr) then return end
-  if not _snapshots[bufnr] then _snapshots[bufnr] = {} end
+  if not vim.api.nvim_buf_is_valid(bufnr) then
+    return
+  end
+  if not _snapshots[bufnr] then
+    _snapshots[bufnr] = {}
+  end
   for _, spec in ipairs(KEYS) do
     -- Only snapshot ONCE — replacing the range later shouldn't
     -- overwrite the saved user mapping with our own override.
@@ -114,17 +124,24 @@ function M.attach(bufnr, start_line, end_line)
       else
         clamp_to_range(bufnr, start_line, end_line)
       end
-    end, { buffer = bufnr, silent = true,
-           desc = "narrow: " .. spec.lhs .. " confined to active region" })
+    end, {
+      buffer = bufnr,
+      silent = true,
+      desc = "narrow: " .. spec.lhs .. " confined to active region",
+    })
   end
 end
 
 --- Remove motion overrides and restore any user mappings we
 --- displaced.  Safe to call when nothing is attached (no-op).
 function M.detach(bufnr)
-  if not vim.api.nvim_buf_is_valid(bufnr) then return end
+  if not vim.api.nvim_buf_is_valid(bufnr) then
+    return
+  end
   local snap = _snapshots[bufnr]
-  if not snap then return end
+  if not snap then
+    return
+  end
   for _, spec in ipairs(KEYS) do
     local user = snap[spec.lhs]
     -- false = "we recorded that there was no user mapping"; nil =

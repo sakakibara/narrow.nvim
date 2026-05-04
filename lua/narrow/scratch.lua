@@ -108,17 +108,22 @@ function M.open(source, sr, sc, er, ec, opts)
   local win_opts = opts.window
   local sync_policy = opts.sync or "live"
   local scratch = vim.api.nvim_create_buf(false, true)
-  vim.bo[scratch].buftype  = "nofile"
+  vim.bo[scratch].buftype = "nofile"
   vim.bo[scratch].swapfile = false
   -- Inherit filetype so the user's syntax/LSP/treesitter hooks
   -- still fire on the slice — Emacs's "narrow stays in the major
   -- mode" semantic.
-  pcall(function() vim.bo[scratch].filetype = vim.bo[source].filetype end)
+  pcall(function()
+    vim.bo[scratch].filetype = vim.bo[source].filetype
+  end)
   -- Stash a name so :ls and the statusline make sense.
   local source_name = vim.api.nvim_buf_get_name(source)
   local base = source_name:match("([^/]+)$") or "buffer"
-  pcall(vim.api.nvim_buf_set_name, scratch,
-    string.format("narrow://%s [%d:%d-%d:%d]", base, sr + 1, sc + 1, er + 1, ec))
+  pcall(
+    vim.api.nvim_buf_set_name,
+    scratch,
+    string.format("narrow://%s [%d:%d-%d:%d]", base, sr + 1, sc + 1, er + 1, ec)
+  )
 
   local lines, prefix, suffix = slice_lines(source, sr, sc, er, ec)
   vim.api.nvim_buf_set_lines(scratch, 0, -1, false, lines)
@@ -135,20 +140,20 @@ function M.open(source, sr, sc, er, ec, opts)
   })
 
   local state = {
-    source       = source,
-    scratch      = scratch,
-    start_id     = start_id,
-    end_id       = end_id,
-    prefix       = prefix,
-    suffix       = suffix,
-    suppress     = false,
-    detached     = false,
+    source = source,
+    scratch = scratch,
+    start_id = start_id,
+    end_id = end_id,
+    prefix = prefix,
+    suffix = suffix,
+    suppress = false,
+    detached = false,
     -- Sync gating.  When `paused` is true (the "manual" policy or
     -- the user called M.break_sync), the on-edit callbacks are
     -- registered but skip their work.  M.sync_now performs a
     -- one-shot scratch→source flush.
-    sync_policy  = sync_policy,
-    paused       = sync_policy == "manual",
+    sync_policy = sync_policy,
+    paused = sync_policy == "manual",
   }
 
   -- Bidirectional sync.  Each direction reads the source's anchor
@@ -157,8 +162,10 @@ function M.open(source, sr, sc, er, ec, opts)
   -- breaks the echo loop.
   local function get_source_bounds()
     local s = vim.api.nvim_buf_get_extmark_by_id(source, NS, start_id, {})
-    local e = vim.api.nvim_buf_get_extmark_by_id(source, NS, end_id,   {})
-    if not s or not e or not s[1] or not e[1] then return nil end
+    local e = vim.api.nvim_buf_get_extmark_by_id(source, NS, end_id, {})
+    if not s or not e or not s[1] or not e[1] then
+      return nil
+    end
     return s[1], s[2], e[1], e[2]
   end
 
@@ -197,7 +204,7 @@ function M.open(source, sr, sc, er, ec, opts)
     local lines2 = vim.api.nvim_buf_get_lines(source, sr2, er2 + 1, false)
     if sc2 > 0 and lines2[1] then
       state.prefix = lines2[1]:sub(1, sc2)
-      lines2[1]    = lines2[1]:sub(sc2 + 1)
+      lines2[1] = lines2[1]:sub(sc2 + 1)
     end
     if lines2[#lines2] and ec2 < #(lines2[#lines2] or "") then
       state.suffix = lines2[#lines2]:sub(ec2 + 1)
@@ -277,7 +284,9 @@ end
 --- anchor extmarks, switch back to the source buffer in the
 --- current window, and delete the scratch buffer.
 function M.close(state)
-  if not state then return end
+  if not state then
+    return
+  end
   state.detached = true
   pcall(vim.api.nvim_buf_clear_namespace, state.source, NS, 0, -1)
   -- Switch every window currently showing scratch back to source.
