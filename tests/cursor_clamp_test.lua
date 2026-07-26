@@ -60,9 +60,7 @@ local function pos()
   return p[1] - 1, p[2]
 end
 
--- ---------------------------------------------------------------------------
 -- (1) Whole-line range: cursor far before / inside / far after.
--- ---------------------------------------------------------------------------
 do
   local b = fresh({
     "line zero", -- 1: row 0
@@ -91,9 +89,7 @@ do
   narrow.widen(b)
 end
 
--- ---------------------------------------------------------------------------
 -- (2) Sub-line region: cursor at exclusive end_col must clamp.
--- ---------------------------------------------------------------------------
 do
   local b = fresh({ "0123456789ABCDEF" }) -- 16 chars, single line
   -- Region: cols [4, 11) inclusive-exclusive → valid cols 4..10
@@ -134,10 +130,8 @@ do
   narrow.widen(b)
 end
 
--- ---------------------------------------------------------------------------
 -- (3) Empty line at the region boundary: end_col can be 0;
 -- max(0-1, 0) = 0 must be a valid clamp target.
--- ---------------------------------------------------------------------------
 do
   local b = fresh({
     "alpha",
@@ -160,12 +154,10 @@ do
   narrow.widen(b)
 end
 
--- ---------------------------------------------------------------------------
 -- (4) Cursor in INSERT mode is never clamped (interrupting typing
 -- would corrupt input).  Headless `:startinsert` doesn't actually
 -- transition mode the way an interactive session does, so we mock
 -- `vim.fn.mode` to assert the mode-aware skip behavior directly.
--- ---------------------------------------------------------------------------
 do
   local b = fresh({ "alpha", "beta", "gamma", "delta" })
   narrow.to_range(b, 2, 3) -- rows [1, 2]
@@ -191,10 +183,8 @@ do
   narrow.widen(b)
 end
 
--- ---------------------------------------------------------------------------
 -- (5) Cursor in VISUAL mode is never clamped (would break
 -- selection).  Similar to insert.
--- ---------------------------------------------------------------------------
 do
   local b = fresh({ "one", "two", "three", "four" })
   narrow.to_range(b, 2, 3)
@@ -215,10 +205,8 @@ do
   narrow.widen(b)
 end
 
--- ---------------------------------------------------------------------------
 -- (6) Multiple lines, sub-line region: cursor ON end_row at
 -- col == end_col (exclusive) → clamp.
--- ---------------------------------------------------------------------------
 do
   local b = fresh({
     "first row content here",
@@ -243,9 +231,7 @@ do
   narrow.widen(b)
 end
 
--- ---------------------------------------------------------------------------
 -- (7) No-op when buffer is not narrowed.
--- ---------------------------------------------------------------------------
 do
   local b = fresh({ "a", "b", "c" })
   vim.api.nvim_win_set_cursor(0, { 1, 0 })
@@ -255,11 +241,9 @@ do
   check("not-narrowed: clamp is a no-op", p[1] == 1 and p[2] == 0)
 end
 
--- ---------------------------------------------------------------------------
 -- (8) end_col exceeds line length: clamp target stays valid (no
 -- nvim_win_set_cursor error).  Repro: a region that spans onto a
 -- shorter trailing line.
--- ---------------------------------------------------------------------------
 do
   local b = fresh({ "long line of text here", "a" }) -- row 1 has 1 char
   -- Region: row 0 col 0 → row 1 col 5 (line 1 only has col 0)
@@ -280,11 +264,9 @@ do
   narrow.widen(b)
 end
 
--- ---------------------------------------------------------------------------
 -- (9) Multibyte chars in the line: byte vs char column.  Cursor
 -- positions are bytes; our region bounds are bytes.  Verify
 -- consistency.
--- ---------------------------------------------------------------------------
 do
   local b = fresh({ "αβγ-foo-bar" }) -- α=2 bytes, β=2, γ=2, then 8 ASCII
   -- Bytes: α(0,1) β(2,3) γ(4,5) -(6) f(7) o(8) o(9) -(10) b(11) a(12) r(13)
@@ -303,11 +285,9 @@ do
   narrow.widen(b)
 end
 
--- ---------------------------------------------------------------------------
 -- (10) Multiple windows showing the same buffer: clamp only
 -- affects the CURRENT window when CursorMoved fires there.  Other
 -- windows showing the same buffer aren't disturbed.
--- ---------------------------------------------------------------------------
 do
   local b = fresh({ "alpha", "beta", "gamma", "delta", "epsilon" })
   narrow.to_range(b, 2, 4) -- rows [1, 3]

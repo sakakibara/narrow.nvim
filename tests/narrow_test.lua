@@ -20,10 +20,8 @@ local function check(label, ok, detail)
   end
 end
 
--- ---------------------------------------------------------------------------
 -- (a) to_range hides leading and trailing lines via conceal_lines
 -- extmarks; visible content unchanged in the buffer itself.
--- ---------------------------------------------------------------------------
 do
   local b = vim.api.nvim_create_buf(false, true)
   vim.api.nvim_set_current_buf(b)
@@ -70,10 +68,8 @@ do
   check("widen: clears extmarks", #marks_after == 0)
 end
 
--- ---------------------------------------------------------------------------
 -- (b) to_region with sub-line columns places `conceal` extmarks on
 -- the partial start/end lines.
--- ---------------------------------------------------------------------------
 do
   local b = vim.api.nvim_create_buf(false, true)
   vim.api.nvim_set_current_buf(b)
@@ -105,10 +101,8 @@ do
   narrow.widen(b)
 end
 
--- ---------------------------------------------------------------------------
 -- (c) Conceallevel handling: narrow forces 3 on windows showing the
 -- buffer; widen restores the prior value.
--- ---------------------------------------------------------------------------
 do
   local b = vim.api.nvim_create_buf(false, true)
   vim.api.nvim_buf_set_lines(b, 0, -1, false, { "a", "b", "c" })
@@ -132,9 +126,7 @@ do
   )
 end
 
--- ---------------------------------------------------------------------------
 -- (d) range() returns active region; nil otherwise.
--- ---------------------------------------------------------------------------
 do
   local b = vim.api.nvim_create_buf(false, true)
   vim.api.nvim_buf_set_lines(b, 0, -1, false, { "a", "b", "c" })
@@ -150,9 +142,7 @@ do
   narrow.widen(b)
 end
 
--- ---------------------------------------------------------------------------
 -- (e) Invalid ranges return error message.
--- ---------------------------------------------------------------------------
 do
   local b = vim.api.nvim_create_buf(false, true)
   vim.api.nvim_buf_set_lines(b, 0, -1, false, { "a", "b" })
@@ -162,10 +152,8 @@ do
   check("to_range: end < start returns error", err2 ~= nil)
 end
 
--- ---------------------------------------------------------------------------
 -- (f) status() — empty when not narrowed; shape varies between
 -- full-line and sub-line regions.
--- ---------------------------------------------------------------------------
 do
   local b = vim.api.nvim_create_buf(false, true)
   vim.api.nvim_buf_set_lines(b, 0, -1, false, {
@@ -198,10 +186,8 @@ do
   narrow.widen(b)
 end
 
--- ---------------------------------------------------------------------------
 -- (g) Re-narrow replaces the prior region without losing the
 -- original conceallevel snapshot.
--- ---------------------------------------------------------------------------
 do
   local b = vim.api.nvim_create_buf(false, true)
   vim.api.nvim_buf_set_lines(b, 0, -1, false, { "a", "b", "c", "d", "e" })

@@ -591,9 +591,7 @@ function M.toggle(bufnr, start_line, end_line, opts)
   end
 end
 
--- ---------------------------------------------------------------------------
 -- Status indicator.
--- ---------------------------------------------------------------------------
 
 --- Compact status string for winbar / statusline.  Returns "" when
 --- the buffer is not narrowed; otherwise a short summary like
@@ -659,10 +657,8 @@ function M.config()
   return vim.deepcopy(_config)
 end
 
--- ---------------------------------------------------------------------------
 -- Sync controls (scratch mode only).  No-op when the buffer's
 -- active narrow isn't in scratch mode.
--- ---------------------------------------------------------------------------
 
 local function _scratch_state(bufnr)
   if bufnr == 0 or bufnr == nil then
@@ -703,11 +699,9 @@ function M.sync_now(bufnr, direction)
   end
 end
 
--- ---------------------------------------------------------------------------
 -- Scratch-mode entry — delegates to narrow.scratch.  Per-call opts
 -- merge over global `_config.scratch_window` for window/protect/sync
 -- preferences.
--- ---------------------------------------------------------------------------
 function M._scratch_to_region(bufnr, sr, sc, er, ec, opts)
   opts = opts or {}
   local scratch = require("narrow.scratch")
@@ -733,12 +727,10 @@ function M._scratch_to_region(bufnr, sr, sc, er, ec, opts)
   return nil
 end
 
--- ---------------------------------------------------------------------------
 -- Fold-mode entry — fastest hide, with the placeholder boundary
 -- row.  Useful for very large buffers where conceal becomes slow.
 -- Sets up an expr-based foldexpr that returns "0" inside [sr, er]
 -- and "9" outside, then forces foldlevel = 0.
--- ---------------------------------------------------------------------------
 function M._fold_to_region(bufnr, sr, sc, er, ec, opts)
   opts = opts or {}
   local winid = vim.fn.bufwinid(bufnr)
@@ -784,9 +776,7 @@ function M.foldexpr(lnum)
   return "9"
 end
 
--- ---------------------------------------------------------------------------
 -- Convenience entry points (Emacs `narrow-to-defun` family).
--- ---------------------------------------------------------------------------
 
 --- Re-narrow to the previously-narrowed region on this buffer.
 --- The "last" region is recorded on every successful narrow; it
@@ -904,9 +894,7 @@ function M.list_for(bufnr)
   return out
 end
 
--- ---------------------------------------------------------------------------
 -- Tree-sitter helper.
--- ---------------------------------------------------------------------------
 
 --- Narrow to the byte range of a tree-sitter node.  Caller picks
 --- the node (via vim.treesitter.get_node + walk to the desired
