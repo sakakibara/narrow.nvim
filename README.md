@@ -212,3 +212,14 @@ caller's domain.
   including newline) lands in 0.11; on 0.10 we fall back to per-
   byte `conceal` marks (chars vanish, line slot remains as an
   empty row). Other modes work identically across versions.
+
+## Compatibility
+
+narrow.nvim supports Neovim 0.10 and newer. CI tests 0.10.4, 0.11.7, the
+current stable release, and nightly; nightly is tested but not supported.
+
+narrow.nvim has no releases: `main` is the contract. Commit subjects follow
+[Conventional Commits](https://www.conventionalcommits.org/), and a change
+that breaks a documented command, option, default, or function is marked
+with `!` (for example `fix(api)!:`); its commit message says how to
+migrate.
